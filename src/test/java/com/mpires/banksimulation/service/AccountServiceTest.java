@@ -3,19 +3,18 @@ package com.mpires.banksimulation.service;
 import com.mpires.banksimulation.dto.EventRequest;
 import com.mpires.banksimulation.dto.EventResponse;
 import com.mpires.banksimulation.entity.Account;
-import com.mpires.banksimulation.enums.ErrorMessage;
 import com.mpires.banksimulation.enums.EventType;
 import com.mpires.banksimulation.repository.AccountRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -24,8 +23,17 @@ public class AccountServiceTest {
     @Mock
     private AccountRepository repository;
 
-    @InjectMocks
+    @Mock
+    private com.mpires.banksimulation.service.EventProcessor depositProcessor;
+
     private AccountService service;
+
+    @BeforeEach
+    public void setup() {
+        lenient().when(depositProcessor.getType()).thenReturn(EventType.DEPOSIT);
+
+        service = new AccountService(repository, List.of(depositProcessor));
+    }
 
     @Test
     public void testReset() {
@@ -44,87 +52,38 @@ public class AccountServiceTest {
     }
 
     @Test
-    public void testProcessDeposit() {
+    public void testProcessEventRoutesCorrectly() {
         EventRequest request = new EventRequest(EventType.DEPOSIT, "100", null, 10);
-        when(repository.findById("100")).thenReturn(Optional.empty());
-        when(repository.save(any(Account.class))).thenAnswer(i -> i.getArgument(0));
+        EventResponse expectedResponse = new EventResponse(null, new Account("100", 10));
+
+        when(depositProcessor.process(request)).thenReturn(expectedResponse);
 
         EventResponse response = service.processEvent(request);
 
-        assertNotNull(response.getDestination());
-        assertEquals(10, response.getDestination().getBalance());
-        verify(repository, times(1)).save(any(Account.class));
-    }
-
-    @Test
-    public void testProcessWithdrawSuccess() {
-        EventRequest request = new EventRequest(EventType.WITHDRAW, null, "100", 5);
-        Account existingAccount = new Account("100", 20);
-        when(repository.findById("100")).thenReturn(Optional.of(existingAccount));
-        when(repository.save(any(Account.class))).thenAnswer(i -> i.getArgument(0));
-
-        EventResponse response = service.processEvent(request);
-
-        assertNotNull(response.getOrigin());
-        assertEquals(15, response.getOrigin().getBalance());
-        verify(repository, times(1)).save(any(Account.class));
-    }
-
-    @Test
-    public void testProcessWithdrawNotFound() {
-        EventRequest request = new EventRequest(EventType.WITHDRAW, null, "100", 5);
-        when(repository.findById("100")).thenReturn(Optional.empty());
-
-        EventResponse response = service.processEvent(request);
-
-        assertNull(response);
-        verify(repository, never()).save(any(Account.class));
-    }
-
-    @Test
-    public void testProcessWithdrawInsufficientBalance() {
-        EventRequest request = new EventRequest(EventType.WITHDRAW, null, "100", 50);
-        Account existingAccount = new Account("100", 20);
-        when(repository.findById("100")).thenReturn(Optional.of(existingAccount));
-
-        EventResponse response = service.processEvent(request);
-
-        assertNull(response);
-        verify(repository, never()).save(any(Account.class));
-    }
-
-    @Test
-    public void testProcessTransferSuccess() {
-        EventRequest request = new EventRequest(EventType.TRANSFER, "300", "100", 15);
-        Account originAccount = new Account("100", 20);
-        when(repository.findById("100")).thenReturn(Optional.of(originAccount));
-        when(repository.findById("300")).thenReturn(Optional.empty());
-        when(repository.save(any(Account.class))).thenAnswer(i -> i.getArgument(0));
-
-        EventResponse response = service.processEvent(request);
-
-        assertNotNull(response.getOrigin());
-        assertNotNull(response.getDestination());
-        assertEquals(5, response.getOrigin().getBalance());
-        assertEquals(15, response.getDestination().getBalance());
-        verify(repository, times(2)).save(any(Account.class));
+        assertNotNull(response);
+        verify(depositProcessor, times(1)).process(request);
     }
 
     @Test
     public void testProcessNegativeAmount() {
         EventRequest request = new EventRequest(EventType.DEPOSIT, "100", null, -10);
-
         EventResponse response = service.processEvent(request);
-
         assertNull(response);
     }
 
     @Test
     public void testProcessZeroAmount() {
         EventRequest request = new EventRequest(EventType.DEPOSIT, "100", null, 0);
-
         EventResponse response = service.processEvent(request);
-
         assertNull(response);
+    }
+
+    @Test
+    public void testProcessUnmappedEventTypeThrowsException() {
+        EventRequest request = new EventRequest(EventType.WITHDRAW, null, "100", 10);
+
+        assertThrows(IllegalArgumentException.class, () -> {
+            service.processEvent(request);
+        });
     }
 }

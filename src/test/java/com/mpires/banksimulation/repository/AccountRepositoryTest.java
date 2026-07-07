@@ -28,6 +28,17 @@ public class AccountRepositoryTest {
     }
 
     @Test
+    public void testFindByIdWithLock() {
+        Account account = new Account("200", 100);
+        repository.save(account);
+
+        Optional<Account> lockedAccount = repository.findByIdWithLock("200");
+
+        assertTrue(lockedAccount.isPresent());
+        assertEquals(100, lockedAccount.get().getBalance());
+    }
+
+    @Test
     public void testDeleteAll() {
         Account account = new Account("100", 50);
         repository.save(account);
