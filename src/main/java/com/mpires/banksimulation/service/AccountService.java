@@ -6,6 +6,7 @@ import com.mpires.banksimulation.entity.Account;
 import com.mpires.banksimulation.enums.EventType;
 import com.mpires.banksimulation.repository.AccountRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,7 @@ public class AccountService {
     private final AccountRepository repository;
     private final Map<EventType, EventProcessor> processorMap;
 
+    @Autowired
     public AccountService(AccountRepository repository, List<EventProcessor> processors) {
         this.repository = repository;
         this.processorMap = processors.stream()
